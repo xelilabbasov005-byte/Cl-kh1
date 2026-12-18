@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         AgroHesab — hamısı bir yerdə
 // @namespace    agrohesab-hamisi
-// @version      3.5
-// @description  Sayt açılanda: İzləmə tabı, Son = indi, İnterval = 5, sahə rəngləri bağlı, desktop görünüşü, yalnız mənim texnikalarım. Üstəlik xəritədə sahə ölçəndə "New measurement" yanında KML düyməsi — ölçülən sahəni KML faylı kimi yaddaşa endirir və ölçü çəkilərkən "↶ Geri" düyməsi — son nöqtəni silir (KML düyməsi "Sahələr" cədvəlində də var). Saytda heç nəyi dəyişmir.
+// @version      3.6
+// @description  Sayt açılanda: İzləmə tabı, Son = indi, İnterval = 5, sahə rəngləri bağlı, desktop görünüşü, yalnız mənim texnikalarım. Üstəlik xəritədə sahə ölçəndə "New measurement" yanında KML düyməsi — ölçülən sahəni KML faylı kimi yaddaşa endirir və ölçü çəkilərkən "↶ Geri" düyməsi — son nöqtəni silir və "Səpin yoxla" — kontur içində trayektoriya uzunluğu × aqreqat eni ilə işlənmiş sahə və boşluq yoxlaması (KML düyməsi "Sahələr" cədvəlində də var). Saytda heç nəyi dəyişmir.
 // @match        https://agrohesab.primecotton.az/
 // @match        https://agrohesab.primecotton.az/?*
 // @match        https://agrohesab.primecotton.az/#*
@@ -266,11 +266,127 @@
     var kml = w.container.querySelector('.agro-olcu-kml');
     if (!kml) { kml = duymeYarat('agro-olcu-kml', 'KML endir', '#2e7d32', olcuKmlEndir); kml.title = 'Ölçülən sahəni KML faylı kimi yaddaşa endir'; }
     if (kml.parentNode !== yer) yer.appendChild(kml);
+    var sep = w.container.querySelector('.agro-olcu-sepin');
+    if (!sep) { sep = duymeYarat('agro-olcu-sepin', 'Səpin yoxla', '#1565c0', sepinAc); sep.title = 'Kontur içində trayektoriya uzunluğu × aqreqat eni'; }
+    if (sep.parentNode !== yer) yer.appendChild(sep);
     var vm = w.viewModel, cekilir = vm && vm.state === 'measuring' && noqteler(w).length > 0;
+    var bitib = !!olcuGeometriyasi(w);
     geri.style.display = cekilir ? '' : 'none';
-    kml.style.display = olcuGeometriyasi(w) ? '' : 'none';
+    kml.style.display = bitib ? '' : 'none';
+    sep.style.display = bitib ? '' : 'none';
   }
   setInterval(olcuDuymesi, 700);
+
+  // ---------- Səpin yoxla: kontur içində trayektoriya uzunluğu × aqreqat eni ----------
+  var EN_ACAR = 'agrohesab_aqreqat_eni';
+  function enOxu() { try { var v = parseFloat(localStorage.getItem(EN_ACAR)); return v > 0 ? v : 3.4; } catch (e) { return 3.4; } }
+  function enYaz(v) { try { localStorage.setItem(EN_ACAR, String(v)); } catch (e) { } }
+
+  // xəritədəki mavi trayektoriya qatları (sayt onları "L"+texnika id adı ilə yaradır)
+  function trayektoriyaQatlari() {
+    if (!window.viewmap) return [];
+    return viewmap.layers.toArray().filter(function (l) { return l && /^L\d+/.test(l.id) && l.type === 'feature' && l.visible !== false; });
+  }
+  async function qatAdi(l) {
+    try {
+      if (window.avtos) {
+        var a = avtos.find(function (x) { return 'L' + x.id === l.id; });
+        if (a) return a.DN || a.Name || a.ad || l.id;
+      }
+      var r = await l.queryFeatures({ where: '1=1', outFields: ['ad'], returnGeometry: false, num: 1 });
+      return (r.features[0] && r.features[0].attributes.ad) || l.id;
+    } catch (e) { return l.id; }
+  }
+
+  var SP = {};
+  function sepinPaneli() {
+    if (SP.kok) { SP.kok.style.display = 'block'; return; }
+    var k = SP.kok = document.createElement('div');
+    k.style.cssText = 'position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:2147483000;background:#fff;color:#222;border:1px solid #888;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.35);padding:10px 12px;width:min(92vw,340px);font:14px system-ui,Arial,sans-serif';
+    k.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Səpin yoxla</b>' +
+      '<button type="button" data-x style="border:0;background:#c33;color:#fff;border-radius:4px;padding:2px 9px;font-size:15px">✕</button></div>' +
+      '<label style="display:block;margin:4px 0">Aqreqat eni (m): <input data-en type="number" step="0.1" min="0.5" style="width:80px;font-size:15px;padding:2px 4px"></label>' +
+      '<div style="font-size:12px;color:#555;margin:6px 0 2px">Texnika (xəritədəki mavi xətlər):</div>' +
+      '<div data-tex style="max-height:120px;overflow:auto;border:1px solid #ddd;border-radius:4px;padding:4px"></div>' +
+      '<button type="button" data-h style="margin-top:8px;width:100%;min-height:36px;border:0;border-radius:4px;background:#1565c0;color:#fff;font-size:15px">Hesabla</button>' +
+      '<div data-n style="margin-top:8px;line-height:1.5"></div>';
+    ['pointerdown', 'mousedown', 'touchstart', 'wheel'].forEach(function (ev) { k.addEventListener(ev, function (e) { e.stopPropagation(); }); });
+    document.body.appendChild(k);
+    SP.en = k.querySelector('[data-en]'); SP.tex = k.querySelector('[data-tex]'); SP.net = k.querySelector('[data-n]');
+    SP.en.value = enOxu();
+    k.querySelector('[data-x]').onclick = function () { k.style.display = 'none'; };
+    k.querySelector('[data-h]').onclick = sepinHesabla;
+  }
+  async function sepinAc() {
+    sepinPaneli();
+    SP.net.innerHTML = '';
+    var qatlar = trayektoriyaQatlari();
+    if (!qatlar.length) {
+      SP.tex.innerHTML = '<i style="color:#b00">Xəritədə trayektoriya yoxdur. Əvvəl tarix aralığını seçib texnikanın trayektoriyasını açın.</i>';
+      return;
+    }
+    SP.tex.innerHTML = '';
+    for (var i = 0; i < qatlar.length; i++) {
+      var ad = await qatAdi(qatlar[i]);
+      var lb = document.createElement('label');
+      lb.style.cssText = 'display:block;padding:2px 0';
+      lb.innerHTML = '<input type="checkbox" checked> ' + xml(ad);
+      lb.firstChild.dataset.qat = qatlar[i].id;
+      SP.tex.appendChild(lb);
+    }
+  }
+  async function sepinHesabla() {
+    var en = parseFloat(String(SP.en.value).replace(',', '.'));
+    if (!(en > 0)) { alert('Aqreqat enini düzgün yazın.'); return; }
+    enYaz(en);
+    var w = olcuVidceti(), g = olcuGeometriyasi(w);
+    if (!g) { SP.net.innerHTML = '<span style="color:#b00">Əvvəl ölçmə aləti ilə sahənin konturunu çəkin.</span>'; return; }
+    var secilen = [].slice.call(SP.tex.querySelectorAll('input[type=checkbox]:checked')).map(function (c) { return viewmap.findLayerById(c.dataset.qat); }).filter(Boolean);
+    if (!secilen.length) { SP.net.innerHTML = '<span style="color:#b00">Ən azı bir texnika seçin.</span>'; return; }
+    SP.net.textContent = 'Hesablanır…';
+    try {
+      var m = await esriYukle(['esri/geometry/projection', 'esri/geometry/SpatialReference', 'esri/geometry/geometryEngine', 'esri/geometry/Polygon']);
+      var projection = m[0], SR = m[1], ge = m[2], Polygon = m[3];
+      await projection.load();
+      var wgs = new SR({ wkid: 4326 });
+      if (!g.declaredClass) g = new Polygon({ rings: g.rings, spatialReference: g.spatialReference });
+      var kontur = g.spatialReference && g.spatialReference.wkid === 4326 ? g : projection.project(g, wgs);
+      var konturHa = Math.abs(ge.geodesicArea(kontur, 'hectares'));
+      var uzunluq = 0, setir = [];
+      for (var i = 0; i < secilen.length; i++) {
+        var l = secilen[i];
+        var r = await l.queryFeatures({ where: '1=1', returnGeometry: true, outSpatialReference: wgs });
+        var u = 0;
+        r.features.forEach(function (f) {
+          var x = f.geometry;
+          if (!x || !x.paths || !x.paths.length) return;
+          if (x.spatialReference && x.spatialReference.wkid !== 4326) x = projection.project(x, wgs);
+          var ic = ge.intersect(x, kontur);
+          if (ic) u += ge.geodesicLength(ic, 'meters');
+        });
+        uzunluq += u;
+        setir.push(xml(await qatAdi(l)) + ': ' + (u / 1000).toFixed(2) + ' km');
+      }
+      var islenen = uzunluq * en / 10000;
+      var faiz = konturHa > 0 ? islenen / konturHa * 100 : 0;
+      var ortaAra = uzunluq > 0 ? konturHa * 10000 / uzunluq : 0; // keçidlər arası orta məsafə
+      var ferq = islenen - konturHa;
+      var reng = faiz < 95 ? '#c62828' : (faiz > 110 ? '#ef6c00' : '#2e7d32');
+      var hokm = faiz < 95 ? 'Boşluq qala bilər' : (faiz > 110 ? 'Üst-üstə düşmə var' : 'Normal');
+      SP.net.innerHTML =
+        '<div>Kontur sahəsi: <b>' + konturHa.toFixed(2) + ' ha</b></div>' +
+        '<div>Kontur içində yol: <b>' + (uzunluq / 1000).toFixed(2) + ' km</b></div>' +
+        (setir.length > 1 ? '<div style="font-size:12px;color:#555;padding-left:8px">' + setir.join('<br>') + '</div>' : '') +
+        '<div>İşlənmiş sahə (yol × ' + en + ' m): <b>' + islenen.toFixed(2) + ' ha</b></div>' +
+        '<div>Örtülmə: <b style="color:' + reng + '">' + faiz.toFixed(0) + '%</b> — <b style="color:' + reng + '">' + hokm + '</b></div>' +
+        '<div>' + (ferq < 0 ? 'İşlənməmiş qalan: <b>' + (-ferq).toFixed(2) + ' ha</b>' : 'Artıq (təkrar) keçid: <b>' + ferq.toFixed(2) + ' ha</b>') + '</div>' +
+        '<div>Keçidlər arası orta məsafə: <b>' + ortaAra.toFixed(2) + ' m</b> (aqreqat eni ' + en + ' m)</div>' +
+        '<div style="font-size:11px;color:#666;margin-top:6px">Sahə başında dönmələr kontur içindədirsə, onlar da yola daxil olur və nəticəni bir az artırır. Konturu dönmə zolağını çıxmaqla çəkmək daha dəqiq nəticə verir. GPS-in yanlara sürüşməsi uzunluğa demək olar təsir etmir.</div>';
+    } catch (e) {
+      SP.net.innerHTML = '<span style="color:#b00">Hesablanmadı: ' + xml(e && e.message ? e.message : e) + '</span>';
+    }
+  }
 
   var UI = {};
   function qur() {
@@ -287,7 +403,7 @@
   }
 
   // test üçün (konsol): window.__agroKml
-  window.__agroKml = { kmlYarat: kmlYarat, kmlEndir: kmlEndir, olcuKmlEndir: olcuKmlEndir, olcuDuymesi: olcuDuymesi, geriAl: geriAl };
+  window.__agroKml = { kmlYarat: kmlYarat, kmlEndir: kmlEndir, olcuKmlEndir: olcuKmlEndir, olcuDuymesi: olcuDuymesi, geriAl: geriAl, sepinAc: sepinAc, sepinHesabla: sepinHesabla };
 
   var cehd = 0;
   var t = setInterval(function () {
