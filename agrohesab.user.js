@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AgroHesab — hamısı bir yerdə
 // @namespace    agrohesab-hamisi
-// @version      3.7
+// @version      3.8
 // @description  Sayt açılanda: İzləmə tabı, Son = indi, İnterval = 5, sahə rəngləri bağlı, desktop görünüşü, yalnız mənim texnikalarım. Üstəlik xəritədə sahə ölçəndə "New measurement" yanında KML düyməsi — ölçülən sahəni KML faylı kimi yaddaşa endirir və ölçü çəkilərkən "↶ Geri" düyməsi — son nöqtəni silir və İzləmə panelində "Səpin yoxla" — kontur içində trayektoriya uzunluğu × aqreqat eni ilə işlənmiş sahə və boşluq yoxlaması (KML düyməsi "Sahələr" cədvəlində də var). Saytda heç nəyi dəyişmir.
 // @match        https://agrohesab.primecotton.az/
 // @match        https://agrohesab.primecotton.az/?*
@@ -194,7 +194,9 @@
   }
   function olcuGeometriyasi(w) {
     var vm = w && w.viewModel;
-    if (!vm || vm.state !== 'measured') return null; // yalnız ölçü bitəndən sonra
+    if (!vm) return null;
+    // telefonda iki dəfə toxunuş ölçünü həmişə "bitmiş" etmir — 3 və daha çox nöqtə varsa, kontur hazır sayılır
+    if (vm.state !== 'measured' && !(vm.state === 'measuring' && noqteler(w).length >= 3)) return null;
     var g = vm.measurement && vm.measurement.geometry;
     if (g && g.rings && g.rings.length && g.rings[0].length >= 3) return g;
     var n = noqteler(w);
@@ -259,7 +261,7 @@
     if (!w || !w.container) return;
     var yer = w.container.querySelector('.esri-measurement-widget-content__actions');
     if (!yer) return; // "New measurement" sətri ölçü çəkilərkən də, bitəndən sonra da var
-    yer.style.display = 'flex'; yer.style.alignItems = 'center'; yer.style.flexWrap = 'wrap'; yer.style.gap = '6px';
+    yer.style.display = 'flex'; yer.style.flexDirection = 'row'; yer.style.alignItems = 'center'; yer.style.flexWrap = 'wrap'; yer.style.gap = '6px';
     var geri = w.container.querySelector('.agro-olcu-geri');
     if (!geri) { geri = duymeYarat('agro-olcu-geri', '↶ Geri', '#555', geriAl); geri.title = 'Son qoyulan nöqtəni sil'; }
     if (geri.parentNode !== yer) yer.appendChild(geri);
@@ -267,7 +269,7 @@
     if (!kml) { kml = duymeYarat('agro-olcu-kml', 'KML endir', '#2e7d32', olcuKmlEndir); kml.title = 'Ölçülən sahəni KML faylı kimi yaddaşa endir'; }
     if (kml.parentNode !== yer) yer.appendChild(kml);
     var nm = yer.querySelector('calcite-button');
-    if (nm) { nm.style.flex = '1 1 140px'; nm.style.minWidth = '140px'; } // dar ekranda yanındakı düymələr sığsın
+    if (nm) { nm.style.flex = '1 1 auto'; nm.style.minWidth = '120px'; nm.style.height = 'auto'; } // dar ekranda yanındakı düymələr sığsın
     var vm = w.viewModel, cekilir = vm && vm.state === 'measuring' && noqteler(w).length > 0;
     geri.style.display = cekilir ? '' : 'none';
     kml.style.display = olcuGeometriyasi(w) ? '' : 'none';
@@ -298,10 +300,10 @@
   function enOxu() { try { var v = parseFloat(localStorage.getItem(EN_ACAR)); return v > 0 ? v : 3.4; } catch (e) { return 3.4; } }
   function enYaz(v) { try { localStorage.setItem(EN_ACAR, String(v)); } catch (e) { } }
 
-  // xəritədəki mavi trayektoriya qatları (sayt onları "L"+texnika id adı ilə yaradır)
+  // xəritədəki mavi trayektoriya qatları (sayt onları Texnikalar tabında "L"+id, İzləmə tabında "izl"+id adı ilə yaradır)
   function trayektoriyaQatlari() {
     if (!window.viewmap) return [];
-    return viewmap.layers.toArray().filter(function (l) { return l && /^L\d+/.test(l.id) && l.type === 'feature' && l.visible !== false; });
+    return viewmap.layers.toArray().filter(function (l) { return l && /^(L|izl)/.test(String(l.id)) && l.type === 'feature' && l.geometryType === 'polyline' && l.visible !== false; });
   }
   async function qatAdi(l) {
     try {
