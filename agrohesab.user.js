@@ -267,7 +267,7 @@
     if (!kml) { kml = duymeYarat('agro-olcu-kml', 'KML endir', '#2e7d32', olcuKmlEndir); kml.title = 'Ölçülən sahəni KML faylı kimi yaddaşa endir'; }
     if (kml.parentNode !== yer) yer.appendChild(kml);
     var nm = yer.querySelector('calcite-button');
-    if (nm) { nm.style.flex = '1 1 auto'; nm.style.width = 'auto'; nm.style.minWidth = '0'; } // dar ekranda yanındakı düymələr sığsın
+    if (nm) { nm.style.flex = '1 1 140px'; nm.style.minWidth = '140px'; } // dar ekranda yanındakı düymələr sığsın
     var vm = w.viewModel, cekilir = vm && vm.state === 'measuring' && noqteler(w).length > 0;
     geri.style.display = cekilir ? '' : 'none';
     kml.style.display = olcuGeometriyasi(w) ? '' : 'none';
