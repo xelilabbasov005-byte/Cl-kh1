@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         AgroHesab — hamısı bir yerdə
 // @namespace    agrohesab-hamisi
-// @version      3.6
-// @description  Sayt açılanda: İzləmə tabı, Son = indi, İnterval = 5, sahə rəngləri bağlı, desktop görünüşü, yalnız mənim texnikalarım. Üstəlik xəritədə sahə ölçəndə "New measurement" yanında KML düyməsi — ölçülən sahəni KML faylı kimi yaddaşa endirir və ölçü çəkilərkən "↶ Geri" düyməsi — son nöqtəni silir və "Səpin yoxla" — kontur içində trayektoriya uzunluğu × aqreqat eni ilə işlənmiş sahə və boşluq yoxlaması (KML düyməsi "Sahələr" cədvəlində də var). Saytda heç nəyi dəyişmir.
+// @version      3.7
+// @description  Sayt açılanda: İzləmə tabı, Son = indi, İnterval = 5, sahə rəngləri bağlı, desktop görünüşü, yalnız mənim texnikalarım. Üstəlik xəritədə sahə ölçəndə "New measurement" yanında KML düyməsi — ölçülən sahəni KML faylı kimi yaddaşa endirir və ölçü çəkilərkən "↶ Geri" düyməsi — son nöqtəni silir və İzləmə panelində "Səpin yoxla" — kontur içində trayektoriya uzunluğu × aqreqat eni ilə işlənmiş sahə və boşluq yoxlaması (KML düyməsi "Sahələr" cədvəlində də var). Saytda heç nəyi dəyişmir.
 // @match        https://agrohesab.primecotton.az/
 // @match        https://agrohesab.primecotton.az/?*
 // @match        https://agrohesab.primecotton.az/#*
@@ -249,7 +249,7 @@
   function duymeYarat(sinif, metn, reng, f) {
     var b = document.createElement('button');
     b.className = sinif; b.type = 'button'; b.textContent = metn;
-    b.style.cssText = 'margin-left:6px;padding:0 12px;min-height:32px;border:0;border-radius:2px;background:' + reng + ';color:#fff;font-size:14px;cursor:pointer;white-space:nowrap';
+    b.style.cssText = 'flex:0 0 auto;margin:0;padding:0 12px;min-height:32px;border:0;border-radius:2px;background:' + reng + ';color:#fff;font-size:14px;cursor:pointer;white-space:nowrap';
     b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); f(); };
     ['pointerdown', 'mousedown', 'touchstart'].forEach(function (ev) { b.addEventListener(ev, function (e) { e.stopPropagation(); }); });
     return b;
@@ -266,16 +266,32 @@
     var kml = w.container.querySelector('.agro-olcu-kml');
     if (!kml) { kml = duymeYarat('agro-olcu-kml', 'KML endir', '#2e7d32', olcuKmlEndir); kml.title = 'Ölçülən sahəni KML faylı kimi yaddaşa endir'; }
     if (kml.parentNode !== yer) yer.appendChild(kml);
-    var sep = w.container.querySelector('.agro-olcu-sepin');
-    if (!sep) { sep = duymeYarat('agro-olcu-sepin', 'Səpin yoxla', '#1565c0', sepinAc); sep.title = 'Kontur içində trayektoriya uzunluğu × aqreqat eni'; }
-    if (sep.parentNode !== yer) yer.appendChild(sep);
+    var nm = yer.querySelector('calcite-button');
+    if (nm) { nm.style.flex = '1 1 auto'; nm.style.width = 'auto'; nm.style.minWidth = '0'; } // dar ekranda yanındakı düymələr sığsın
     var vm = w.viewModel, cekilir = vm && vm.state === 'measuring' && noqteler(w).length > 0;
-    var bitib = !!olcuGeometriyasi(w);
     geri.style.display = cekilir ? '' : 'none';
-    kml.style.display = bitib ? '' : 'none';
-    sep.style.display = bitib ? '' : 'none';
+    kml.style.display = olcuGeometriyasi(w) ? '' : 'none';
   }
   setInterval(olcuDuymesi, 700);
+
+  // "Səpin yoxla" düyməsi: İzləmə panelində, İnterval xanasının altında
+  function sepinDuymesi() {
+    if (document.getElementById('agro-sepin-btn')) return;
+    var inp = document.getElementById('izrefresh');
+    var tb = inp && inp.closest('.k-grid-toolbar, .k-toolbar');
+    if (!tb) return;
+    var setir = document.createElement('div');
+    setir.style.cssText = 'flex-basis:100%;width:100%;margin-top:4px';
+    var b = document.createElement('a');
+    b.id = 'agro-sepin-btn'; b.href = '#'; b.className = 'k-button'; b.textContent = '📏 Səpin yoxla';
+    b.title = 'Ölçmə aləti ilə çəkilmiş kontur içində trayektoriya uzunluğu × aqreqat eni';
+    b.style.cssText = 'background:#1565c0;color:#fff;border-color:#1565c0;font-weight:600';
+    b.onclick = function (e) { e.preventDefault(); sepinAc(); return false; };
+    setir.appendChild(b);
+    if (getComputedStyle(tb).display.indexOf('flex') >= 0) tb.style.flexWrap = 'wrap';
+    tb.appendChild(setir);
+  }
+  setInterval(sepinDuymesi, 1500);
 
   // ---------- Səpin yoxla: kontur içində trayektoriya uzunluğu × aqreqat eni ----------
   var EN_ACAR = 'agrohesab_aqreqat_eni';
@@ -341,7 +357,7 @@
     if (!(en > 0)) { alert('Aqreqat enini düzgün yazın.'); return; }
     enYaz(en);
     var w = olcuVidceti(), g = olcuGeometriyasi(w);
-    if (!g) { SP.net.innerHTML = '<span style="color:#b00">Əvvəl ölçmə aləti ilə sahənin konturunu çəkin.</span>'; return; }
+    if (!g) { SP.net.innerHTML = '<span style="color:#b00">Əvvəl xəritədə "Sahənin ölçülməsi" aləti ilə sahənin konturunu çəkin (bitirmək üçün iki dəfə toxunun), sonra Hesabla basın.</span>'; return; }
     var secilen = [].slice.call(SP.tex.querySelectorAll('input[type=checkbox]:checked')).map(function (c) { return viewmap.findLayerById(c.dataset.qat); }).filter(Boolean);
     if (!secilen.length) { SP.net.innerHTML = '<span style="color:#b00">Ən azı bir texnika seçin.</span>'; return; }
     SP.net.textContent = 'Hesablanır…';
